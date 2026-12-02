@@ -2,6 +2,7 @@ import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { firstValueFrom } from 'rxjs';
+import { montarUrl } from './montar-url';
 
 // Só esses cabeçalhos do cliente seguem para os serviços.
 // - authorization: token do usuário (cada serviço confere o token sozinho)
@@ -27,8 +28,7 @@ export class ProxyService {
     return async (req: Request, res: Response): Promise<void> => {
       // req.originalUrl traz o caminho inteiro, porque o Express remove o prefixo em req.url.
       const origem = new URL(req.originalUrl, 'http://gateway.local');
-      const url = new URL(origem.pathname, urlBase);
-      url.search = origem.search;
+      const url = montarUrl(urlBase, origem.pathname, origem.search);
 
       const headers: Record<string, string> = {};
       for (const nome of CABECALHOS_ENVIADOS) {
