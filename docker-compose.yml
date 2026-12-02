@@ -1,0 +1,19 @@
+services:
+  aluguel-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: aluguel-veiculos-gateway:latest
+
+    container_name: aluguel-veiculos-gateway
+
+    ports:
+      - "7541:7541"
+
+    env_file:
+      - .env
+
+    environment:
+      NODE_ENV: production
+      PORT: "7541"
