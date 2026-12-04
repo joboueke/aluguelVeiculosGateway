@@ -1,3 +1,4 @@
+
 pipeline {
     agent any
 
@@ -9,6 +10,8 @@ pipeline {
 
     environment {
         APP_NAME = 'aluguel-veiculos-gateway'
+        APP_PORT = '7541'
+        SERVICE_NAME = 'aluguel-gateway'
     }
 
     stages {
@@ -45,10 +48,22 @@ pipeline {
                             --token="$INFISICAL_TOKEN" \
                             > .env
 
-                        test -s .env || { echo "ERRO: .env vazio."; exit 1; }
+                        test -s .env || {
+                            echo "ERRO: .env vazio."
+                            exit 1
+                        }
 
-                        echo "Variáveis carregadas:"
+                        echo "Variaveis carregadas:"
                         cut -d= -f1 .env
+
+                        for VAR in PORT FROTA_URL RESERVA_URL COBRANCA_URL TRUST_PROXY CORS_ORIGINS; do
+                            if ! grep -Eq "^${VAR}=.+" .env; then
+                                echo "ERRO: Variavel obrigatoria ausente ou vazia: $VAR"
+                                exit 1
+                            fi
+                        done
+
+                        echo "Variaveis obrigatorias verificadas."
                     '''
                 }
             }
@@ -58,7 +73,9 @@ pipeline {
             steps {
                 sh '''
                     set -eu
-                    docker compose config --quiet
+
+                    docker compose --env-file .env config --quiet
+
                     echo "Docker Compose validado."
                 '''
             }
@@ -68,8 +85,10 @@ pipeline {
             steps {
                 sh '''
                     set -eu
-                    docker compose build
-                    echo "Imagem Docker construída."
+
+                    docker compose --env-file .env build
+
+                    echo "Imagem Docker construida."
                 '''
             }
         }
@@ -78,7 +97,9 @@ pipeline {
             steps {
                 sh '''
                     set -eu
-                    docker compose up -d --no-build --force-recreate
+
+                    docker compose --env-file .env up -d --no-build --force-recreate
+
                     echo "Deploy executado."
                 '''
             }
@@ -91,16 +112,54 @@ pipeline {
 
                     sleep 10
 
-                    RUNNING=$(docker inspect --format '{{.State.Running}}' "$APP_NAME")
+                    RUNNING=$(docker inspect --format '{{.State.Running}}' "$APP_NAME" 2>/dev/null || true)
 
                     if [ "$RUNNING" != "true" ]; then
-                        echo "ERRO: Container não está rodando."
-                        docker compose logs --tail=50 "$APP_NAME" || true
+                        echo "ERRO: Container nao esta rodando."
+                        docker compose logs --tail=50 "$SERVICE_NAME" || true
                         exit 1
                     fi
 
-                    echo "Container em execução."
+                    echo "Container em execucao."
+
                     docker compose ps
+                '''
+            }
+        }
+
+        stage('Health Check') {
+            steps {
+                sh '''
+                    set -eu
+
+                    HEALTH_URL="http://10.136.38.50:${APP_PORT}/health"
+
+                    echo "Verificando Gateway: $HEALTH_URL"
+
+                    for ATTEMPT in 1 2 3 4 5; do
+
+                        HTTP_CODE=$(curl -sS \
+                            --connect-timeout 5 \
+                            --max-time 10 \
+                            -o /dev/null \
+                            -w "%{http_code}" \
+                            "$HEALTH_URL" || true)
+
+                        if [ "$HTTP_CODE" = "200" ]; then
+                            echo "Health check aprovado: HTTP 200."
+                            exit 0
+                        fi
+
+                        echo "Tentativa $ATTEMPT de 5: HTTP $HTTP_CODE"
+
+                        sleep 5
+                    done
+
+                    echo "ERRO: Gateway nao respondeu corretamente."
+
+                    docker compose logs --tail=50 "$SERVICE_NAME" || true
+
+                    exit 1
                 '''
             }
         }
@@ -108,10 +167,17 @@ pipeline {
 
     post {
         success {
-            echo 'GATEWAY ALUGUEL DE VEÍCULOS: DEPLOY EXECUTADO COM SUCESSO (porta 7541)'
+            echo 'GATEWAY ALUGUEL DE VEICULOS: DEPLOY EXECUTADO COM SUCESSO (porta 7541)'
         }
+
         failure {
-            echo 'GATEWAY ALUGUEL DE VEÍCULOS: FALHA NA EXECUÇÃO DO PIPELINE'
+            echo 'GATEWAY ALUGUEL DE VEICULOS: FALHA NA EXECUCAO DO PIPELINE'
+        }
+
+        cleanup {
+            sh '''
+                rm -f .env
+            '''
         }
     }
 }
