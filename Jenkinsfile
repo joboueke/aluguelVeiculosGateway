@@ -56,7 +56,7 @@ pipeline {
                         echo "Variaveis carregadas:"
                         cut -d= -f1 .env
 
-                        for VAR in PORT FROTA_URL RESERVA_URL COBRANCA_URL TRUST_PROXY CORS_ORIGINS; do
+                        for VAR in PORT FROTA_URL RESERVA_URL COBRANCA_URL MANUTENCAO_URL TRUST_PROXY CORS_ORIGINS; do
                             if ! grep -Eq "^${VAR}=.+" .env; then
                                 echo "ERRO: Variavel obrigatoria ausente ou vazia: $VAR"
                                 exit 1
