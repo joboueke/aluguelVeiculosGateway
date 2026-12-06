@@ -49,12 +49,32 @@ async function bootstrap(): Promise<void> {
     }
     next();
   });
+// Restrição provisória: Manutenção disponível apenas para consultas.
+app.use('/manutencao', (req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
 
-  for (const rota of ROTAS) {
-    const destino = config.getOrThrow<string>(rota.destinoEnv);
-    app.use(rota.prefixo, proxy.criarEncaminhador(destino));
-    Logger.log(`${rota.prefixo} -> ${destino}`, 'Rotas');
+    res.status(405).json({
+      erro: 'Operações de escrita em manutenção temporariamente indisponíveis.',
+    });
+    return;
   }
+
+  next();
+});
+  for (const rota of ROTAS) {
+  const destino = config.getOrThrow<string>(rota.destinoEnv);
+
+  app.use(
+    rota.prefixo,
+    proxy.criarEncaminhador(
+      destino,
+      rota.encaminharCredenciais ?? true,
+    ),
+  );
+
+  Logger.log(`${rota.prefixo} -> ${destino}`, 'Rotas');
+}
 
   const porta = config.get<number>('PORT', 7541);
   await app.listen(porta);

@@ -3,6 +3,7 @@
 export interface Rota {
   prefixo: string;
   destinoEnv: string;
+  encaminharCredenciais?: boolean;
 }
 
 export const ROTAS: Rota[] = [
@@ -13,4 +14,9 @@ export const ROTAS: Rota[] = [
   { prefixo: '/charge', destinoEnv: 'COBRANCA_URL' }, // Cobrança: cobranças
   { prefixo: '/charge-itens', destinoEnv: 'COBRANCA_URL' }, // Cobrança: itens
   { prefixo: '/payment', destinoEnv: 'COBRANCA_URL' }, // Cobrança: pagamentos
+  {
+  prefixo: '/manutencao',
+  destinoEnv: 'MANUTENCAO_URL',
+  encaminharCredenciais: false,
+},
 ];

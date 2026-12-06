@@ -24,19 +24,31 @@ export class ProxyService {
 
   // Devolve a função que encaminha o pedido para urlBase, mantendo
   // o caminho completo (sem o prefixo do gateway), método, query e corpo.
-  criarEncaminhador(urlBase: string) {
+  criarEncaminhador(
+  urlBase: string,
+  encaminharCredenciais: boolean = true,
+) {
     return async (req: Request, res: Response): Promise<void> => {
       // req.originalUrl traz o caminho inteiro, porque o Express remove o prefixo em req.url.
       const origem = new URL(req.originalUrl, 'http://gateway.local');
       const url = montarUrl(urlBase, origem.pathname, origem.search);
 
       const headers: Record<string, string> = {};
-      for (const nome of CABECALHOS_ENVIADOS) {
-        const valor = req.headers[nome];
-        if (typeof valor === 'string') {
-          headers[nome] = valor;
-        }
-      }
+
+for (const nome of CABECALHOS_ENVIADOS) {
+  if (
+    !encaminharCredenciais &&
+    (nome === 'authorization' || nome === 'x-service-token')
+  ) {
+    continue;
+  }
+
+  const valor = req.headers[nome];
+
+  if (typeof valor === 'string') {
+    headers[nome] = valor;
+  }
+}
 
       // IP de quem chamou, para os serviços que limitam tentativas por pessoa.
       const ipCliente = req.socket.remoteAddress ?? '';
