@@ -62,8 +62,14 @@ app.use('/manutencao', async (
     return;
   }
 
-  if (req.method !== 'POST' || req.path !== '/') {
-    res.setHeader('Allow', 'GET, HEAD, POST');
+  const cadastroPermitido =
+  req.method === 'POST' && req.path === '/';
+
+const cancelamentoPermitido =
+  req.method === 'DELETE' && /^\/[0-9]+\/?$/.test(req.path);
+
+if (!cadastroPermitido && !cancelamentoPermitido) {
+  res.setHeader('Allow', 'GET, HEAD, POST, DELETE');
 
     res.status(405).json({
       erro: 'Operação não permitida em manutenção.',
@@ -111,7 +117,7 @@ app.use('/manutencao', async (
 
     if (usuario.usuario_papel !== 1 || usuario.usuario_ativo !== true) {
       res.status(403).json({
-        erro: 'Somente administradores ativos podem cadastrar manutenções.',
+        erro: 'Somente administradores ativos podem gerenciar manutenções.',
       });
       return;
     }
