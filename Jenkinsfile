@@ -49,6 +49,9 @@ pipeline {
                             --token="$INFISICAL_TOKEN" \
                             > .env
 
+                            echo "Variaveis carregadas do Infisical:"
+                            grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env | cut -d= -f1
+
                         test -s .env || {
                             echo "ERRO: .env vazio."
                             exit 1
