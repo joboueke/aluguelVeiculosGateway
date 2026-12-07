@@ -28,50 +28,53 @@ pipeline {
             }
         }
 
-        stage('Fetch Secrets - Infisical') {
-            steps {
-                withCredentials([
-                    string(
-                        credentialsId: 'tokenjoaoaluguelveiculo',
-                        variable: 'INFISICAL_TOKEN'
-                    )
-                ]) {
-                    sh '''
-                        set +x
-                        set -eu
-                        umask 077
-                        rm -f .env
+       stage('Fetch Secrets - Infisical') {
+    steps {
+        withCredentials([
+            string(
+                credentialsId: 'tokenjoaoaluguelveiculo',
+                variable: 'INFISICAL_TOKEN'
+            )
+        ]) {
+            sh '''
+                set +x
+                set -eu
+                umask 077
 
-                        npx -y @infisical/cli export \
-                            --env="dev" \
-                            --path="/gateway" \
-                            --format=dotenv \
-                            --token="$INFISICAL_TOKEN" \
-                            > .env
+                rm -f .env .env.infisical
+                trap 'rm -f .env.infisical' EXIT
 
-                            echo "Variaveis carregadas do Infisical:"
-                            grep -E '^[A-Za-z_][A-Za-z0-9_]*=' .env | cut -d= -f1
+                npx -y @infisical/cli export \
+                    --env="dev" \
+                    --path="/" \
+                    --format=dotenv \
+                    --token="$INFISICAL_TOKEN" \
+                    > .env.infisical
 
-                        test -s .env || {
-                            echo "ERRO: .env vazio."
-                            exit 1
-                        }
-
-                        echo "Variaveis carregadas:"
-                        cut -d= -f1 .env
-
-                        for VAR in PORT FROTA_URL RESERVA_URL COBRANCA_URL MANUTENCAO_URL TRUST_PROXY CORS_ORIGINS; do
-                            if ! grep -Eq "^${VAR}=.+" .env; then
-                                echo "ERRO: Variavel obrigatoria ausente ou vazia: $VAR"
-                                exit 1
-                            fi
-                        done
-
-                        echo "Variaveis obrigatorias verificadas."
-                    '''
+                test -s .env.infisical || {
+                    echo "ERRO: Exportacao do Infisical vazia."
+                    exit 1
                 }
-            }
+
+                for VAR in PORT FROTA_URL RESERVA_URL COBRANCA_URL MANUTENCAO_URL TRUST_PROXY CORS_ORIGINS; do
+                    if ! grep -Eq "^GATEWAY_${VAR}=.+" .env.infisical; then
+                        echo "ERRO: Variavel ausente ou vazia: GATEWAY_${VAR}"
+                        exit 1
+                    fi
+
+                    grep "^GATEWAY_${VAR}=" .env.infisical | sed 's/^GATEWAY_//' >> .env
+                done
+
+                rm -f .env.infisical
+
+                echo "Variaveis carregadas para o Gateway:"
+                cut -d= -f1 .env
+
+                echo "Variaveis obrigatorias verificadas."
+            '''
         }
+    }
+}
 
         stage('Validar Docker Compose') {
             steps {
