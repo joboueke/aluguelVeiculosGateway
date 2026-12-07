@@ -32,7 +32,7 @@ pipeline {
             steps {
                 withCredentials([
                     string(
-                        credentialsId: 'JWT_SECRET',
+                        credentialsId: 'tokenjoaoaluguelveiculo',
                         variable: 'INFISICAL_TOKEN'
                     )
                 ]) {
