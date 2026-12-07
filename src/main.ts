@@ -8,6 +8,7 @@ import { AppModule } from './app.module';
 import { lerOrigensPermitidas, opcoesCors } from './config/cors';
 import { ROTAS } from './config/rotas';
 import { ProxyService } from './proxy/proxy.service';
+import { montarUrl } from './proxy/montar-url';
 
 // Limite do cadastro público de cliente (POST /auth/cadastro), por IP.
 const CADASTRO_JANELA_MS = 15 * 60 * 1000;
@@ -50,17 +51,77 @@ async function bootstrap(): Promise<void> {
     next();
   });
 // Restrição provisória: Manutenção disponível apenas para consultas.
-app.use('/manutencao', (req: Request, res: Response, next: NextFunction) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.setHeader('Allow', 'GET, HEAD');
+// Consultas públicas e cadastro restrito a administradores.
+app.use('/manutencao', async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  if (req.method === 'GET' || req.method === 'HEAD') {
+    next();
+    return;
+  }
+
+  if (req.method !== 'POST' || req.path !== '/') {
+    res.setHeader('Allow', 'GET, HEAD, POST');
 
     res.status(405).json({
-      erro: 'Operações de escrita em manutenção temporariamente indisponíveis.',
+      erro: 'Operação não permitida em manutenção.',
     });
     return;
   }
 
-  next();
+  const authorization = req.headers.authorization;
+
+  if (!authorization?.startsWith('Bearer ')) {
+    res.status(401).json({
+      erro: 'Autenticação obrigatória.',
+    });
+    return;
+  }
+
+  try {
+    const url = montarUrl(
+      config.getOrThrow<string>('FROTA_URL'),
+      '/auth/me',
+      '',
+    );
+
+    const resposta = await fetch(url.toString(), {
+      headers: { Authorization: authorization },
+      signal: AbortSignal.timeout(5000),
+      redirect: 'error',
+    });
+
+    if (resposta.status === 401 || resposta.status === 403) {
+      res.status(resposta.status).json({
+        erro: 'Acesso não autorizado.',
+      });
+      return;
+    }
+
+    if (!resposta.ok) {
+      res.status(502).json({
+        erro: 'Não foi possível validar o usuário.',
+      });
+      return;
+    }
+
+    const usuario = await resposta.json();
+
+    if (usuario.usuario_papel !== 1 || usuario.usuario_ativo !== true) {
+      res.status(403).json({
+        erro: 'Somente administradores ativos podem cadastrar manutenções.',
+      });
+      return;
+    }
+
+    next();
+  } catch {
+    res.status(502).json({
+      erro: 'Serviço de autenticação indisponível.',
+    });
+  }
 });
   for (const rota of ROTAS) {
   const destino = config.getOrThrow<string>(rota.destinoEnv);
