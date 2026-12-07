@@ -45,6 +45,7 @@ pipeline {
                         npx -y @infisical/cli export \
                             --env="dev" \
                             --path="/gateway" \
+                            --format=dotenv \
                             --token="$INFISICAL_TOKEN" \
                             > .env
 
